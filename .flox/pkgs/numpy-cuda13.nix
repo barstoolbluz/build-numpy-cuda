@@ -46,6 +46,10 @@ let
   # Get CUDA 13.0 packages
   cudaPackages = nixpkgs_pinned.cudaPackages_13;
 
+  # Access the lib output of libcublas (contains libnvblas.so)
+  libcublas_lib = cudaPackages.libcublas.lib;
+  cuda_cudart_lib = cudaPackages.cuda_cudart.lib;
+
   # Base NumPy from pinned nixpkgs (Python 3.13)
   python = nixpkgs_pinned.python313;
   numpy = python.pkgs.numpy;
@@ -66,8 +70,8 @@ in nixpkgs_pinned.stdenv.mkDerivation rec {
 
   buildInputs = [
     numpy
-    cudaPackages.libcublas
-    cudaPackages.cuda_cudart
+    libcublas_lib
+    cuda_cudart_lib
     openblas
     python
   ];
@@ -106,9 +110,9 @@ EOF
     # Create Python wrapper that sets up NVBLAS
     makeWrapper ${python}/bin/python3 $out/bin/python-cuda \
       --set NVBLAS_CONFIG_FILE $out/etc/nvblas.conf \
-      --prefix LD_PRELOAD : "${cudaPackages.libcublas}/lib/libnvblas.so" \
+      --prefix LD_PRELOAD : "${libcublas_lib}/lib/libnvblas.so" \
       --prefix PYTHONPATH : "$out/lib/python${python.pythonVersion}/site-packages" \
-      --prefix LD_LIBRARY_PATH : "${cudaPackages.libcublas}/lib:${cudaPackages.cuda_cudart}/lib:${openblas}/lib"
+      --prefix LD_LIBRARY_PATH : "${libcublas_lib}/lib:${cuda_cudart_lib}/lib:${openblas}/lib"
 
     # Create a helper script for running any Python script with NVBLAS
     cat > $out/bin/numpy-cuda-run << 'SCRIPT'
@@ -123,8 +127,8 @@ SCRIPT
 
     substituteInPlace $out/bin/numpy-cuda-run \
       --replace "@out@" "$out" \
-      --replace "@libcublas@" "${cudaPackages.libcublas}" \
-      --replace "@cudart@" "${cudaPackages.cuda_cudart}" \
+      --replace "@libcublas@" "${libcublas_lib}" \
+      --replace "@cudart@" "${cuda_cudart_lib}" \
       --replace "@openblas@" "${openblas}" \
       --replace "@pyver@" "${python.pythonVersion}"
     chmod +x $out/bin/numpy-cuda-run
@@ -142,8 +146,8 @@ ENVSCRIPT
 
     substituteInPlace $out/bin/numpy-cuda-env \
       --replace "@out@" "$out" \
-      --replace "@libcublas@" "${cudaPackages.libcublas}" \
-      --replace "@cudart@" "${cudaPackages.cuda_cudart}" \
+      --replace "@libcublas@" "${libcublas_lib}" \
+      --replace "@cudart@" "${cuda_cudart_lib}" \
       --replace "@openblas@" "${openblas}" \
       --replace "@pyver@" "${python.pythonVersion}"
   '';
