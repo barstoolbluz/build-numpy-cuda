@@ -97,11 +97,16 @@ in nixpkgs_pinned.stdenv.mkDerivation rec {
     # 1. LD_PRELOAD (NVBLAS for Level-3 GPU acceleration)
     # 2. OpenBLAS (CPU fallback for all operations)
 
+    # Link against OpenBLAS to resolve Fortran BLAS symbols
+    # Level-3 BLAS (dgemm_, sgemm_, etc.) will be intercepted by NVBLAS via LD_PRELOAD
+    # Level-1/2 BLAS (sgemv_, saxpy_, etc.) will use OpenBLAS directly
     gcc -shared -fPIC -O3 \
       -o libcblas_nvblas.so \
       ${cblasWrapperSrc} \
+      -L${openblas}/lib -lopenblas \
       -Wl,--no-as-needed \
-      -Wl,-soname,libcblas.so.3
+      -Wl,-soname,libcblas.so.3 \
+      -Wl,-rpath,${openblas}/lib
 
     echo "=== Wrapper library built ==="
   '';
