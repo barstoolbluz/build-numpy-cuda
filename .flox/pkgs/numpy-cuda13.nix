@@ -47,8 +47,9 @@ let
   cudaPackages = nixpkgs_pinned.cudaPackages_13;
 
   # Access the lib output of libcublas (contains libnvblas.so)
+  # Note: libcublas has split outputs, cuda_cudart does not
   libcublas_lib = cudaPackages.libcublas.lib;
-  cuda_cudart_lib = cudaPackages.cuda_cudart.lib;
+  cuda_cudart = cudaPackages.cuda_cudart;
 
   # Base NumPy from pinned nixpkgs (Python 3.13)
   python = nixpkgs_pinned.python313;
@@ -71,7 +72,7 @@ in nixpkgs_pinned.stdenv.mkDerivation rec {
   buildInputs = [
     numpy
     libcublas_lib
-    cuda_cudart_lib
+    cuda_cudart
     openblas
     python
   ];
@@ -112,7 +113,7 @@ EOF
       --set NVBLAS_CONFIG_FILE $out/etc/nvblas.conf \
       --prefix LD_PRELOAD : "${libcublas_lib}/lib/libnvblas.so" \
       --prefix PYTHONPATH : "$out/lib/python${python.pythonVersion}/site-packages" \
-      --prefix LD_LIBRARY_PATH : "${libcublas_lib}/lib:${cuda_cudart_lib}/lib:${openblas}/lib"
+      --prefix LD_LIBRARY_PATH : "${libcublas_lib}/lib:${cuda_cudart}/lib:${openblas}/lib"
 
     # Create a helper script for running any Python script with NVBLAS
     cat > $out/bin/numpy-cuda-run << 'SCRIPT'
@@ -128,7 +129,7 @@ SCRIPT
     substituteInPlace $out/bin/numpy-cuda-run \
       --replace "@out@" "$out" \
       --replace "@libcublas@" "${libcublas_lib}" \
-      --replace "@cudart@" "${cuda_cudart_lib}" \
+      --replace "@cudart@" "${cuda_cudart}" \
       --replace "@openblas@" "${openblas}" \
       --replace "@pyver@" "${python.pythonVersion}"
     chmod +x $out/bin/numpy-cuda-run
@@ -147,7 +148,7 @@ ENVSCRIPT
     substituteInPlace $out/bin/numpy-cuda-env \
       --replace "@out@" "$out" \
       --replace "@libcublas@" "${libcublas_lib}" \
-      --replace "@cudart@" "${cuda_cudart_lib}" \
+      --replace "@cudart@" "${cuda_cudart}" \
       --replace "@openblas@" "${openblas}" \
       --replace "@pyver@" "${python.pythonVersion}"
   '';
