@@ -115,10 +115,10 @@ EOF
 #!/usr/bin/env bash
 # Run Python with NumPy CUDA acceleration via NVBLAS
 export NVBLAS_CONFIG_FILE="@out@/etc/nvblas.conf"
-export LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}@libcublas@/lib/libnvblas.so"
-export LD_LIBRARY_PATH="@libcublas@/lib:@cudart@/lib:@openblas@/lib:${LD_LIBRARY_PATH:-}"
-export PYTHONPATH="@out@/lib/python@pyver@/site-packages:${PYTHONPATH:-}"
-exec python3 "$@"
+export LD_PRELOAD="''${LD_PRELOAD:+''$LD_PRELOAD:}@libcublas@/lib/libnvblas.so"
+export LD_LIBRARY_PATH="@libcublas@/lib:@cudart@/lib:@openblas@/lib:''${LD_LIBRARY_PATH:-}"
+export PYTHONPATH="@out@/lib/python@pyver@/site-packages:''${PYTHONPATH:-}"
+exec python3 "''$@"
 SCRIPT
 
     substituteInPlace $out/bin/numpy-cuda-run \
@@ -134,9 +134,9 @@ SCRIPT
 # Source this file to enable NumPy CUDA acceleration in current shell
 # Usage: source numpy-cuda-env
 export NVBLAS_CONFIG_FILE="@out@/etc/nvblas.conf"
-export LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}@libcublas@/lib/libnvblas.so"
-export LD_LIBRARY_PATH="@libcublas@/lib:@cudart@/lib:@openblas@/lib:${LD_LIBRARY_PATH:-}"
-export PYTHONPATH="@out@/lib/python@pyver@/site-packages:${PYTHONPATH:-}"
+export LD_PRELOAD="''${LD_PRELOAD:+''$LD_PRELOAD:}@libcublas@/lib/libnvblas.so"
+export LD_LIBRARY_PATH="@libcublas@/lib:@cudart@/lib:@openblas@/lib:''${LD_LIBRARY_PATH:-}"
+export PYTHONPATH="@out@/lib/python@pyver@/site-packages:''${PYTHONPATH:-}"
 echo "NumPy CUDA acceleration enabled (NVBLAS with CUDA 13.0)"
 ENVSCRIPT
 
