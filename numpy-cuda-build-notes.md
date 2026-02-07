@@ -9,6 +9,19 @@ This document describes how to build NumPy with CUDA 13.0 GPU-accelerated BLAS v
 - **Approach**: NVBLAS LD_PRELOAD wrapper around standard NumPy
 - **NumPy Version**: 2.3.4 (Python 3.13)
 
+## Naming Convention
+
+Following the PyTorch build pattern:
+
+```
+numpy-<version>-python<pyver>-cuda<cudaver>-nvblas
+```
+
+- **File**: `numpy-cuda.nix`
+- **Package**: `numpy-234-python313-cuda13_0-nvblas` (for NumPy 2.3.4)
+
+The version is compacted (no dots): `2.3.4` → `234`
+
 ---
 
 ## How NVBLAS Works
@@ -110,7 +123,7 @@ export LD_PRELOAD="''${LD_PRELOAD:+''$LD_PRELOAD:}..."
 
 ## Package Outputs
 
-The `numpy-cuda13` package provides:
+The `numpy-<ver>-python313-cuda13_0-nvblas` package provides:
 
 | File | Purpose |
 |------|---------|
@@ -127,13 +140,13 @@ The `numpy-cuda13` package provides:
 ### Run a script with NVBLAS
 
 ```bash
-./result-numpy-cuda13/bin/numpy-cuda-run my_script.py
+./result-numpy-cuda/bin/numpy-cuda-run my_script.py
 ```
 
 ### Interactive Python with NVBLAS
 
 ```bash
-./result-numpy-cuda13/bin/python-cuda
+./result-numpy-cuda/bin/python-cuda
 >>> import numpy as np
 >>> A = np.random.rand(4000, 4000)
 >>> B = np.random.rand(4000, 4000)
@@ -143,7 +156,7 @@ The `numpy-cuda13` package provides:
 ### Enable in current shell
 
 ```bash
-source ./result-numpy-cuda13/bin/numpy-cuda-env
+source ./result-numpy-cuda/bin/numpy-cuda-env
 python3 my_script.py  # NVBLAS active
 ```
 
@@ -154,7 +167,7 @@ python3 my_script.py  # NVBLAS active
 Run the test script:
 
 ```bash
-./result-numpy-cuda13/bin/numpy-cuda-run test_numpy_cuda.py
+./result-numpy-cuda/bin/numpy-cuda-run test_numpy_cuda.py
 ```
 
 Expected output when NVBLAS is active:

@@ -3,7 +3,7 @@
 Test script for NumPy with CUDA 13.0 NVBLAS acceleration.
 
 Usage:
-    ./result-numpy-cuda13/bin/numpy-cuda-run test_numpy_cuda.py
+    ./result-numpy-cuda/bin/numpy-cuda-run test_numpy_cuda.py
 
 This script tests:
 1. NumPy import and basic functionality
