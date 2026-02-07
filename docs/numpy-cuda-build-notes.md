@@ -11,16 +11,14 @@ This document describes how to build NumPy with CUDA 13.0 GPU-accelerated BLAS v
 
 ## Naming Convention
 
-Following the PyTorch build pattern:
+Following the standard Nix package naming pattern:
 
 ```
-numpy-<version>-cuda<cudaver>-python<pyver>-nvblas
+numpy-cuda<cudaver>-python<pyver>-nvblas-<version>
 ```
 
 - **File**: `numpy-cuda.nix`
-- **Package**: `numpy-234-cuda13_0-python313-nvblas` (for NumPy 2.3.4)
-
-The version is compacted (no dots): `2.3.4` → `234`
+- **Package**: `numpy-cuda13_0-python313-nvblas-2.3.4`
 
 The `-nvblas` suffix indicates the GPU acceleration method (NVBLAS interception).
 Alternative suffixes for other BLAS backends: `-openblas`, `-mkl`
@@ -126,7 +124,7 @@ export LD_PRELOAD="''${LD_PRELOAD:+''$LD_PRELOAD:}..."
 
 ## Package Outputs
 
-The `numpy-<ver>-python313-cuda13_0-nvblas` package provides:
+The `numpy-cuda13_0-python313-nvblas` package provides:
 
 | File | Purpose |
 |------|---------|

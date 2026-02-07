@@ -64,7 +64,7 @@ let
   cblasWrapperSrc = ./cblas_nvblas_wrapper.c;
 
 in nixpkgs_pinned.stdenv.mkDerivation rec {
-  pname = "numpy-${numpyVersionShort}-cuda13_0-python313-nvblas";
+  pname = "numpy-cuda13_0-python313-nvblas";
   version = numpy.version;
 
   dontUnpack = true;
