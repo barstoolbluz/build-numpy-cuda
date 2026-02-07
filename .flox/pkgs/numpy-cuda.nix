@@ -1,5 +1,5 @@
 # NumPy with CUDA 13.0 NVBLAS acceleration
-# Package name: numpy-<version>-python313-cuda13_0-nvblas
+# Package name: numpy-<version>-cuda13_0-python313-nvblas
 #
 # This package provides NumPy with GPU-accelerated BLAS via NVIDIA's NVBLAS library.
 # NVBLAS intercepts Level-3 BLAS calls (gemm, syrk, trsm, etc.) and routes them to cuBLAS.
@@ -63,7 +63,7 @@ let
   numpyVersionShort = builtins.replaceStrings ["."] [""] numpy.version;
 
 in nixpkgs_pinned.stdenv.mkDerivation rec {
-  pname = "numpy-${numpyVersionShort}-python313-cuda13_0-nvblas";
+  pname = "numpy-${numpyVersionShort}-cuda13_0-python313-nvblas";
   version = numpy.version;
 
   # No source - we're wrapping existing packages
