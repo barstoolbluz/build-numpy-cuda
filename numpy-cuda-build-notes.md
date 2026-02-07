@@ -181,6 +181,20 @@ Expected output when NVBLAS is active:
 
 ## Performance Considerations
 
+### Measured Performance (RTX 5090)
+
+| Matrix Size | Time (s) | GFLOPS | Notes |
+|-------------|----------|--------|-------|
+| 1000x1000 | 0.012 | 161 | GPU warmup overhead visible |
+| 2000x2000 | 0.036 | 445 | Good GPU utilization |
+| 4000x4000 | 0.22 | 579 | Near peak FP64 performance |
+| 6000x6000 | 0.55 | 783 | Excellent GPU utilization (97%) |
+
+During large matrix operations:
+- GPU Utilization: 97%
+- GPU Power: 496W / 575W
+- GPU Memory: ~13GB allocated
+
 ### When NVBLAS Helps
 
 - Large matrix operations (typically 1000x1000+)
@@ -213,6 +227,40 @@ Adjust `NVBLAS_TILE_DIM` in nvblas.conf:
 | Best for | Existing NumPy code | New GPU-first code |
 
 For full GPU acceleration of all NumPy-like operations, consider CuPy (planned for future build).
+
+---
+
+## Key Implementation Details (CBLAS Wrapper)
+
+The main challenge was that NumPy uses **CBLAS interface** (cblas_dgemm, etc.) while NVBLAS provides **Fortran BLAS interface** (dgemm_, etc.). Additionally, nixpkgs OpenBLAS bundles both interfaces in one library, making LD_PRELOAD interception impossible for internal calls.
+
+### Solution: CBLAS Wrapper Library
+
+We create a custom CBLAS wrapper (`cblas_nvblas_wrapper.c`) that:
+1. Exports CBLAS symbols (cblas_dgemm, cblas_sgemm, etc.)
+2. Internally calls Fortran BLAS symbols (dgemm_, sgemm_, etc.) as **external** symbols
+3. When NVBLAS is preloaded, it intercepts these external Fortran BLAS calls
+
+### Critical Fix: ILP64 (64-bit integers)
+
+The nixpkgs OpenBLAS uses **ILP64** (64-bit integers) for its Fortran BLAS interface. The wrapper must use `int64_t` (typedef'd as `blasint`) for all BLAS integer parameters:
+
+```c
+typedef int64_t blasint;
+
+extern void dgemm_(const char*, const char*, const blasint*, const blasint*, const blasint*,
+                   const double*, const double*, const blasint*, const double*, const blasint*,
+                   const double*, double*, const blasint*);
+```
+
+Using 32-bit `int` causes segfaults or "illegal parameter value" errors.
+
+### Row-Major to Column-Major Conversion
+
+CBLAS supports row-major order, but Fortran BLAS is column-major. The wrapper handles this by:
+1. Swapping A and B matrix pointers
+2. Swapping M and N dimensions
+3. Swapping TRANSA and TRANSB flags
 
 ---
 
