@@ -2,15 +2,14 @@
 # Package name: numpy-<version>-cuda13_0-python313-nvblas
 #
 # This package provides NumPy with GPU-accelerated BLAS via NVIDIA's NVBLAS library.
-# NVBLAS intercepts Level-3 BLAS calls (gemm, syrk, trsm, etc.) and routes them to cuBLAS.
+# Unlike LD_PRELOAD approach, this patches NumPy's libraries to link directly to NVBLAS.
 #
 # Usage:
 #   - Import numpy normally: `import numpy as np`
-#   - NVBLAS is automatically enabled via LD_PRELOAD wrapper
-#   - For large matrix operations, computation is offloaded to GPU
+#   - BLAS operations automatically use NVBLAS -> cuBLAS on GPU
 #
 # Target: CUDA 13.0 (Blackwell SM120 compatible)
-# Naming convention: numpy-<version>-python<pyver>-cuda<cudaver>-nvblas
+# Naming convention: numpy-<version>-cuda<cudaver>-python<pyver>-nvblas
 
 { pkgs ? import <nixpkgs> {} }:
 
@@ -66,11 +65,12 @@ in nixpkgs_pinned.stdenv.mkDerivation rec {
   pname = "numpy-${numpyVersionShort}-cuda13_0-python313-nvblas";
   version = numpy.version;
 
-  # No source - we're wrapping existing packages
+  # No source - we're patching existing packages
   dontUnpack = true;
 
   nativeBuildInputs = [
     nixpkgs_pinned.makeWrapper
+    nixpkgs_pinned.patchelf
   ];
 
   buildInputs = [
@@ -86,9 +86,16 @@ in nixpkgs_pinned.stdenv.mkDerivation rec {
     mkdir -p $out/bin
     mkdir -p $out/etc
     mkdir -p $out/lib/python${python.pythonVersion}/site-packages
+    mkdir -p $out/lib/blas
 
-    # Symlink NumPy package
-    ln -s ${numpy}/${python.sitePackages}/numpy $out/lib/python${python.pythonVersion}/site-packages/
+    # Copy NumPy (not symlink) so we can patch it
+    cp -r ${numpy}/${python.sitePackages}/numpy $out/lib/python${python.pythonVersion}/site-packages/
+    chmod -R u+w $out/lib/python${python.pythonVersion}/site-packages/numpy
+
+    # Create a libblas.so.3 symlink that points to libnvblas.so
+    # This allows us to use --set-rpath instead of --replace-needed
+    ln -s ${libcublas_lib}/lib/libnvblas.so $out/lib/blas/libblas.so.3
+    ln -s ${libcublas_lib}/lib/libnvblas.so $out/lib/blas/libblas.so
 
     # Create nvblas.conf
     cat > $out/etc/nvblas.conf << EOF
@@ -108,24 +115,57 @@ NVBLAS_TILE_DIM 4096
 # Enable memory pinning for faster CPU-GPU transfers
 NVBLAS_AUTOPIN_MEM_ENABLED
 
-# Log file (comment out to disable logging)
+# Log file (uncomment to enable logging)
 # NVBLAS_LOGFILE /tmp/nvblas.log
 EOF
 
-    # Create Python wrapper that sets up NVBLAS
+    # Patch NumPy libraries to use our NVBLAS wrapper
+    echo "=== Patching NumPy libraries for NVBLAS ==="
+
+    NUMPY_DIR=$out/lib/python${python.pythonVersion}/site-packages/numpy
+    NVBLAS_RPATH="$out/lib/blas:${libcublas_lib}/lib:${cuda_cudart}/lib:${openblas}/lib"
+
+    # Libraries that need patching (they link to libblas.so.3)
+    LIBS_TO_PATCH=(
+      "$NUMPY_DIR/_core/_multiarray_umath.cpython-313-x86_64-linux-gnu.so"
+      "$NUMPY_DIR/linalg/_umath_linalg.cpython-313-x86_64-linux-gnu.so"
+      "$NUMPY_DIR/linalg/lapack_lite.cpython-313-x86_64-linux-gnu.so"
+    )
+
+    for lib in "''${LIBS_TO_PATCH[@]}"; do
+      if [ -f "$lib" ]; then
+        echo "Patching: $(basename $lib)"
+
+        # Get current RPATH
+        OLD_RPATH=$(patchelf --print-rpath "$lib" 2>/dev/null || echo "")
+        echo "  Old RPATH: $OLD_RPATH"
+
+        # Prepend our NVBLAS path to RPATH (so it's found first)
+        NEW_RPATH="$NVBLAS_RPATH:$OLD_RPATH"
+        patchelf --set-rpath "$NEW_RPATH" "$lib"
+
+        # Verify
+        FINAL_RPATH=$(patchelf --print-rpath "$lib")
+        echo "  New RPATH: $FINAL_RPATH"
+      else
+        echo "WARNING: $lib not found"
+      fi
+    done
+
+    echo "=== Patching complete ==="
+
+    # Create Python wrapper that sets up environment
     makeWrapper ${python}/bin/python3 $out/bin/python-cuda \
       --set NVBLAS_CONFIG_FILE $out/etc/nvblas.conf \
-      --prefix LD_PRELOAD : "${libcublas_lib}/lib/libnvblas.so" \
       --prefix PYTHONPATH : "$out/lib/python${python.pythonVersion}/site-packages" \
-      --prefix LD_LIBRARY_PATH : "${libcublas_lib}/lib:${cuda_cudart}/lib:${openblas}/lib"
+      --prefix LD_LIBRARY_PATH : "$out/lib/blas:${libcublas_lib}/lib:${cuda_cudart}/lib:${openblas}/lib"
 
     # Create a helper script for running any Python script with NVBLAS
     cat > $out/bin/numpy-cuda-run << 'SCRIPT'
 #!/usr/bin/env bash
 # Run Python with NumPy CUDA acceleration via NVBLAS
 export NVBLAS_CONFIG_FILE="@out@/etc/nvblas.conf"
-export LD_PRELOAD="''${LD_PRELOAD:+''$LD_PRELOAD:}@libcublas@/lib/libnvblas.so"
-export LD_LIBRARY_PATH="@libcublas@/lib:@cudart@/lib:@openblas@/lib:''${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="@out@/lib/blas:@libcublas@/lib:@cudart@/lib:@openblas@/lib:''${LD_LIBRARY_PATH:-}"
 export PYTHONPATH="@out@/lib/python@pyver@/site-packages:''${PYTHONPATH:-}"
 exec python3 "''$@"
 SCRIPT
@@ -143,8 +183,7 @@ SCRIPT
 # Source this file to enable NumPy CUDA acceleration in current shell
 # Usage: source numpy-cuda-env
 export NVBLAS_CONFIG_FILE="@out@/etc/nvblas.conf"
-export LD_PRELOAD="''${LD_PRELOAD:+''$LD_PRELOAD:}@libcublas@/lib/libnvblas.so"
-export LD_LIBRARY_PATH="@libcublas@/lib:@cudart@/lib:@openblas@/lib:''${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="@out@/lib/blas:@libcublas@/lib:@cudart@/lib:@openblas@/lib:''${LD_LIBRARY_PATH:-}"
 export PYTHONPATH="@out@/lib/python@pyver@/site-packages:''${PYTHONPATH:-}"
 echo "NumPy CUDA acceleration enabled (NVBLAS with CUDA 13.0)"
 ENVSCRIPT
@@ -160,9 +199,10 @@ ENVSCRIPT
   meta = with nixpkgs_pinned.lib; {
     description = "NumPy with CUDA 13.0 NVBLAS acceleration for GPU-accelerated linear algebra";
     longDescription = ''
-      NumPy package configured to use NVIDIA's NVBLAS library for GPU-accelerated
-      BLAS operations. NVBLAS transparently intercepts Level-3 BLAS calls and
-      routes them to cuBLAS on the GPU.
+      NumPy package patched to use NVIDIA's NVBLAS library for GPU-accelerated
+      BLAS operations. NumPy libraries are patched at build time to link against
+      NVBLAS instead of the default BLAS, ensuring GPU acceleration works without
+      LD_PRELOAD workarounds.
 
       Accelerated operations include:
       - Matrix multiplication (gemm)
@@ -172,7 +212,7 @@ ENVSCRIPT
       - Symmetric/Hermitian matrix multiplication (symm, hemm)
 
       Usage:
-      - python-cuda: Python interpreter with NVBLAS pre-loaded
+      - python-cuda: Python interpreter with NVBLAS environment
       - numpy-cuda-run: Run any Python script with NVBLAS enabled
       - source numpy-cuda-env: Enable NVBLAS in current shell
 
